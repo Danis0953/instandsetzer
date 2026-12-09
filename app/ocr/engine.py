@@ -41,9 +41,9 @@ def binarize(img: np.ndarray) -> np.ndarray:
     return cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 51, 25)
 
 
-def _score(img: np.ndarray) -> float:
+def _score(img: np.ndarray, psm: int = 6) -> float:
     """Summe der Konfidenzen erkannter Wörter mit mindestens 3 Zeichen."""
-    data = pytesseract.image_to_data(img, lang="deu", config="--psm 6", output_type=pytesseract.Output.DICT)
+    data = pytesseract.image_to_data(img, lang="deu", config=f"--psm {psm}", output_type=pytesseract.Output.DICT)
     total = 0.0
     for word, conf in zip(data["text"], data["conf"]):
         w = word.strip()
@@ -52,12 +52,19 @@ def _score(img: np.ndarray) -> float:
     return total
 
 
-def best_rotation(img: np.ndarray) -> np.ndarray:
-    small = binarize(_scale(img, 1400))
+def _clahe_gray(img: np.ndarray) -> np.ndarray:
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    return cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
+
+
+def best_rotation(img: np.ndarray, sparse: bool = False) -> np.ndarray:
+    """sparse=True: verstreute Texte (Typenschild), bewertet mit psm 11 auf Graubild."""
+    small = _scale(img, 1600 if sparse else 1400)
+    small = _clahe_gray(small) if sparse else binarize(small)
     best, best_score = None, -1.0
     for rot in _ROTATIONS:
         cand = small if rot is None else cv2.rotate(small, rot)
-        s = _score(cand)
+        s = _score(cand, 11 if sparse else 6)
         if s > best_score:
             best, best_score = rot, s
     return img if best is None else cv2.rotate(img, best)
@@ -102,13 +109,21 @@ def ocr_text(img_bytes: bytes, mode: str = "dokument") -> str:
     """mode "dokument": Fahrzeugschein. mode "schild": Typenschild mit Spiegelungen, verstreute Texte."""
     if mode == "dokument":
         return words_with_boxes(prepare_document(img_bytes))[0]
-    img = best_rotation(decode_image(img_bytes))
-    work = _scale(img, 2000)
-    gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
-    gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
-    texts = [pytesseract.image_to_string(gray, lang="deu", config="--psm 11"),
-             pytesseract.image_to_string(binarize(work), lang="deu", config="--psm 11")]
-    return "\n".join(texts)
+    return "\n".join(ocr_passes(img_bytes))
+
+
+def ocr_passes(img_bytes: bytes) -> list[str]:
+    """Typenschild: mehrere Lesedurchgänge mit verschiedener Vorverarbeitung.
+    Die Ergebnisse werden später pro Feld abgestimmt."""
+    img = best_rotation(decode_image(img_bytes), sparse=True)
+    variants = [
+        img,
+        cv2.cvtColor(img, cv2.COLOR_BGR2GRAY),
+        _clahe_gray(img),
+        _scale(img, 1600),
+        _clahe_gray(_scale(img, 2000)),
+    ]
+    return [pytesseract.image_to_string(v, lang="deu", config="--psm 11") for v in variants]
 
 
 def decode_datamatrix(img_bytes: bytes) -> list[str]:
