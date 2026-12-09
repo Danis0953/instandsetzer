@@ -41,11 +41,30 @@ class _Page:
         self.c.drawString(x, H - y, s or "")
 
     def fit(self, x, y, s, width, size=9, bold=False):
-        """Schreibt einzeilig; verkleinert die Schrift, bis der Text in die Breite passt."""
+        """Schreibt einzeilig; verkleinert die Schrift bis 5 pt, kürzt danach mit „…“."""
         font = B if bold else R
-        while size > 5 and pdfmetrics.stringWidth(s or "", font, size) > width:
+        s = s or ""
+        while size > 5 and pdfmetrics.stringWidth(s, font, size) > width:
             size -= 0.5
+        if pdfmetrics.stringWidth(s, font, size) > width:
+            while s and pdfmetrics.stringWidth(s + "…", font, size) > width:
+                s = s[:-1]
+            s += "…"
         self.text(x, y, s, size, bold)
+
+    def fit_lines(self, x, y, s, width, max_lines, size=8, gap=None):
+        """Bricht um (höchstens max_lines Zeilen) und verkleinert dafür die Schrift; Rest wird gekürzt."""
+        s = s or ""
+        while True:
+            lines = simpleSplit(s, R, size, width) or [""]
+            if len(lines) <= max_lines or size <= 5:
+                break
+            size -= 0.5
+        if len(lines) > max_lines:
+            lines = lines[:max_lines - 1] + [" ".join(lines[max_lines - 1:])]
+        g = gap or size + 1.5
+        for i, ln in enumerate(lines):
+            self.fit(x, y + i * g, ln, width, size)
 
     def line(self, x1, y, x2, width=0.5):
         self.c.setLineWidth(width)
@@ -157,7 +176,11 @@ def render_pdf(b: Bericht, s: Settings) -> bytes:
     for g, y in zip(GRUENDE, (192, 204, 216, 229, 241, 253)):
         p.box(268, y, g in b.grund)
         p.text(285, y, g, 7)
-    p.fit(392, 252, b.grund_sonstiges, 76, 7); p.line(390, 254, 468)
+    p.line(390, 254, 468)
+    if pdfmetrics.stringWidth(b.grund_sonstiges or "", R, 6.5) <= 76:
+        p.fit(392, 252, b.grund_sonstiges, 76, 7)
+    else:  # längerer Text: unter der Liste, bis zu zwei Zeilen
+        p.fit_lines(285, 264, b.grund_sonstiges, 183, 2, 7)
 
     # 6
     p.text(242, 290, "6.", 8.5, True)
@@ -197,11 +220,9 @@ def render_pdf(b: Bericht, s: Settings) -> bytes:
     c.drawPath(d)
     c.setFont(R, 9); c.drawCentredString(cx, cy - 3, b.jahr_eichkennzeichen or "")
     p.text(34, 588, "Aufbringungsort:", 8)
-    ort = simpleSplit(b.aufbringungsort or "", R, 8.5, 204)
-    for i, y in enumerate((603, 618)):
-        if i < len(ort):
-            p.text(30, y - 3, ort[i], 8.5)
+    for y in (603, 618):
         p.line(28, y, 234)
+    p.fit_lines(30, 600, b.aufbringungsort, 204, 2, 8.5, 15)
     p.text(260, 590, "Jahr der Kennzeichnung und Kennnummer KBS:", 8)
     c.setLineWidth(1.2); c.rect(360, H - 611, 50, 13)
     p.text(363, 608, "DE-M" + (b.jahr_kennzeichnung or ""), 8.5, True)
@@ -209,11 +230,9 @@ def render_pdf(b: Bericht, s: Settings) -> bytes:
     p.line(413, 610, 468)
     p.box(36, 632, b.sicherungszeichen_ersetzt)
     p.text(56, 632, "Sicherungszeichen wurde durch Sicherungszeichen des Instandsetzers ersetzt an", 8)
-    sz = simpleSplit(b.sicherungszeichen_ort or "", R, 8.5, 436)
-    for i, y in enumerate((650, 662)):
-        if i < len(sz):
-            p.text(30, y - 3, sz[i], 8.5)
+    for y in (650, 662):
         p.line(28, y, 468)
+    p.fit_lines(30, 647, b.sicherungszeichen_ort, 436, 2, 8.5, 12)
 
     # 11
     p.text(8, 676, "11.", 8.5, True)
@@ -226,7 +245,8 @@ def render_pdf(b: Bericht, s: Settings) -> bytes:
     p.text(34, 721, "Datum, Unterschrift des Messgeräteverwenders", 5.5)
     p.text(266, 721, "Name in Druckbuchstaben", 5.5)
     p.text(34, 745, "Vereinbarter Eichtermin:", 8.5, True)
-    p.text(146, 744, b.eichtermin, 9); p.line(144, 747, 234)
+    p.line(144, 747, 234)
+    p.fit_lines(146, 744, b.eichtermin, 320, 2, 9)
 
     c.showPage()
     c.save()

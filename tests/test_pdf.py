@@ -49,3 +49,36 @@ def test_kbs_from_settings(komplett):
     komplett.jahr_kennzeichnung = "26"
     text, _ = _text(render_pdf(komplett, Settings()))
     assert "DE-M" in text and "BW 489" in text
+
+
+def _runs(pdf: bytes) -> list[tuple[str, float, float]]:
+    """(text, x_links, x_rechts) jedes Textstücks."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from app.pdf import R  # Font ist nach render_pdf registriert
+    out = []
+    page = PdfReader(io.BytesIO(pdf)).pages[0]
+
+    def visit(text, cm, tm, font_dict, font_size):
+        if text.strip():
+            x = tm[4] * cm[0] + cm[4]
+            size = font_size * (tm[0] or 1)
+            out.append((text.strip(), x, x + stringWidth(text.strip(), R, size)))
+    page.extract_text(visitor_text=visit)
+    return out
+
+
+def test_long_sonstiges_is_fully_printed_inside_page(komplett):
+    komplett.grund = ["Sonstige Wartungsarbeiten"]
+    komplett.grund_sonstiges = "Ölwechsel am Impulsgeber und Kabelbaum neu verlegt, Plombe erneuert"
+    pdf = render_pdf(komplett, Settings())
+    text = " ".join(_text(pdf)[0].split())
+    assert "Kabelbaum neu verlegt, Plombe erneuert" in text
+    assert all(right <= 470 for _, _, right in _runs(pdf))
+
+
+def test_long_eichtermin_stays_on_its_line(komplett):
+    komplett.eichtermin = "KW 3 2027, Eichamt Fellbach, Termin telefonisch vereinbart mit Frau Beispiel"
+    pdf = render_pdf(komplett, Settings())
+    runs = [r for r in _runs(pdf) if "Fellbach, Termin" in r[0] or "Beispiel" in r[0]]
+    assert runs and all(right <= 470 for _, _, right in runs)
+    assert "Frau Beispiel" in " ".join(_text(pdf)[0].split())
