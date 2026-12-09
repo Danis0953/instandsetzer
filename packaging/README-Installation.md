@@ -4,7 +4,7 @@
 1. **Python 3.12** von python.org installieren und dabei „Add python.exe to PATH“ anhaken.
 2. **Tesseract** (Texterkennung, läuft offline) installieren: den Installer von UB Mannheim
    (https://github.com/UB-Mannheim/tesseract/wiki) verwenden und bei „Additional language data“
-   **German** anhaken. Der Standardpfad `C:\Program Files\Tesseract-OCR` wird automatisch gefunden.
+   **German** anhaken. Der Standardpfad `C:\Program Files\Tesseract-OCR` wird automatisch gefunden. Ein anderer Pfad lässt sich nur direkt am PC eintragen: Umgebungsvariable `TESSERACT_CMD` oder `tesseract_cmd` in `C:\Instandsetzer\Daten\einstellungen.json`.
 3. Diesen Ordner (das Repository) auf den PC holen, z. B. als ZIP von GitHub, und entpacken.
 4. PowerShell im Ordner öffnen und ausführen:
    ```

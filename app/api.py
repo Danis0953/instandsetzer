@@ -25,7 +25,9 @@ WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 VEHICLE_FIELDS = ["kennzeichen", "fin", "verwender_name", "verwender_anschrift", "messgeraeteart",
                   "hersteller", "typ", "fabrik_nr", "baujahr", "zulassung"]
 _BERICHT_FIELDS = {f.name for f in fields(Bericht)} - {"id", "nr", "status", "pdf_path"}
-_SETTINGS_FIELDS = {f.name for f in fields(Settings)}
+# tesseract_cmd nur direkt am PC (einstellungen.json / TESSERACT_CMD), nie übers Netz: sonst könnte ein
+# hochgeladenes "Foto" als Programm gestartet werden.
+_SETTINGS_FIELDS = {f.name for f in fields(Settings)} - {"tesseract_cmd"}
 
 
 def _sig_to_bytes(v):
@@ -101,11 +103,16 @@ def create_app(root: Path) -> FastAPI:
     def get_settings():
         d = asdict(load_settings(root))
         d["smtp_password"] = ""
+        d.pop("tesseract_cmd", None)
         return d
 
     @app.put("/api/einstellungen")
     def put_settings(changes: dict):
         s = load_settings(root)
+        new_host = changes.get("smtp_host")
+        if new_host is not None and new_host != s.smtp_host and not changes.get("smtp_password"):
+            # Neuer Server ohne neues Passwort: gespeichertes Passwort nicht an fremden Server schicken
+            s.smtp_password = ""
         for k, v in changes.items():
             if k not in _SETTINGS_FIELDS or (k == "smtp_password" and not v):
                 continue

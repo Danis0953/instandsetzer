@@ -116,3 +116,24 @@ def test_send_on_draft_409(client):
 
 def test_root_serves_frontend(client):
     assert client.get("/").status_code == 200
+
+
+def test_settings_cannot_set_tesseract_cmd(client):
+    client.put("/api/einstellungen", json={"tesseract_cmd": "C:/Instandsetzer/Fotos/x/fahrzeugschein.jpg"})
+    from app.config import load_settings
+    assert load_settings(client.root).tesseract_cmd == ""
+    assert "tesseract_cmd" not in client.get("/api/einstellungen").json()
+
+
+def test_changing_smtp_host_drops_stored_password(client):
+    client.put("/api/einstellungen", json={"smtp_host": "mail.gmx.net", "smtp_password": "geheim"})
+    client.put("/api/einstellungen", json={"smtp_host": "evil.example", "smtp_password": ""})
+    from app.config import load_settings
+    assert load_settings(client.root).smtp_password == ""
+
+
+def test_same_smtp_host_keeps_password(client):
+    client.put("/api/einstellungen", json={"smtp_host": "mail.gmx.net", "smtp_password": "geheim"})
+    client.put("/api/einstellungen", json={"smtp_host": "mail.gmx.net", "eichamt_email": "a@b.de"})
+    from app.config import load_settings
+    assert load_settings(client.root).smtp_password == "geheim"
