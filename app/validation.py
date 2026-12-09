@@ -1,7 +1,11 @@
 """Pflichtfeld-Prüfung vor dem Abschließen."""
 from __future__ import annotations
 
+import re
+
 from .models import Bericht
+
+_FIN = re.compile(r"[A-HJ-NPR-Z0-9]{17}")
 
 LABELS = {
     "messgeraeteart": "Messgeräteart", "hersteller": "Hersteller", "typ": "Typ", "fabrik_nr": "Fabrik-Nr.",
@@ -12,7 +16,7 @@ LABELS = {
     "konstante": "Konstante", "programm": "Programm",
     "eingriff_relevant": "Eingriff messtechnisch relevant", "messtech_pruefung": "Messtechnische Prüfung",
     "funktionspruefung": "Funktionsprüfung", "sig7_png": "Unterschrift Punkt 7", "name7": "Name Punkt 7",
-    "sig11_png": "Unterschrift Punkt 11", "name11": "Name Punkt 11", "eichtermin": "Vereinbarter Eichtermin",
+    "sig11_png": "Unterschrift Punkt 11", "fin_format": "FIN hat nicht 17 gültige Zeichen", "name11": "Name Punkt 11", "eichtermin": "Vereinbarter Eichtermin",
 }
 
 _REQUIRED_TEXT = ["messgeraeteart", "hersteller", "typ", "fabrik_nr", "kennzeichen", "fin",
@@ -41,6 +45,9 @@ def validate(b: Bericht) -> tuple[list[str], list[str]]:
             errors.append("name7")
 
     warnings = [f for f in _OPTIONAL_HINT if _empty(getattr(b, f))]
+    if not _empty(b.fin) and not _FIN.fullmatch(b.fin.strip().upper()):
+        warnings.append("fin_format")
+    warnings += [f for f in b.unsicher if f not in warnings and f not in errors]
     if "Sonstige Wartungsarbeiten" in b.grund and _empty(b.grund_sonstiges):
         warnings.append("grund_sonstiges")
     return errors, warnings

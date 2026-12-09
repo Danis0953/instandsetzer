@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS bericht (
   kz_norm TEXT NOT NULL,
   hersteller TEXT, typ TEXT,
   daten TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
   geaendert TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_bericht_kz ON bericht(kz_norm);
@@ -36,11 +37,18 @@ class NotFound(Exception):
     pass
 
 
+class StaleVersion(Exception):
+    pass
+
+
 def connect(root: Path) -> sqlite3.Connection:
     ensure_layout(root)
     conn = sqlite3.connect(root / "Daten" / "instandsetzer.db", check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(_SCHEMA)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(bericht)")}
+    if "version" not in cols:
+        conn.execute("ALTER TABLE bericht ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
     return conn
 
 
@@ -53,7 +61,7 @@ def _encode(b: Bericht) -> str:
     d["datum"] = b.datum.isoformat()
     for k in ("sig7_png", "sig11_png"):
         d[k] = base64.b64encode(d[k]).decode() if d[k] else None
-    for k in ("id", "nr", "status"):
+    for k in ("id", "nr", "status", "version"):
         d.pop(k)
     return json.dumps(d, ensure_ascii=False)
 
@@ -65,7 +73,7 @@ def _decode(row: sqlite3.Row) -> Bericht:
         d[k] = base64.b64decode(d[k]) if d.get(k) else None
     known = {f.name for f in fields(Bericht)}
     b = Bericht(**{k: v for k, v in d.items() if k in known})
-    b.id, b.nr, b.status = row["id"], row["nr"], row["status"]
+    b.id, b.nr, b.status, b.version = row["id"], row["nr"], row["status"], row["version"]
     return b
 
 
@@ -76,7 +84,7 @@ def get(conn: sqlite3.Connection, id: int) -> Bericht:
     return _decode(row)
 
 
-def save_draft(conn: sqlite3.Connection, b: Bericht) -> Bericht:
+def save_draft(conn: sqlite3.Connection, b: Bericht, expected_version: int | None = None) -> Bericht:
     with conn:
         if b.id is None:
             cur = conn.execute(
@@ -84,12 +92,15 @@ def save_draft(conn: sqlite3.Connection, b: Bericht) -> Bericht:
                 (norm_kennzeichen(b.kennzeichen), b.hersteller, b.typ, _encode(b)))
             return get(conn, cur.lastrowid)
         cur = conn.execute(
-            "UPDATE bericht SET kz_norm=?, hersteller=?, typ=?, daten=?, geaendert=CURRENT_TIMESTAMP "
-            "WHERE id=? AND status='entwurf'",
-            (norm_kennzeichen(b.kennzeichen), b.hersteller, b.typ, _encode(b), b.id))
+            "UPDATE bericht SET kz_norm=?, hersteller=?, typ=?, daten=?, version=version+1, "
+            "geaendert=CURRENT_TIMESTAMP WHERE id=? AND status='entwurf' AND (? IS NULL OR version=?)",
+            (norm_kennzeichen(b.kennzeichen), b.hersteller, b.typ, _encode(b), b.id,
+             expected_version, expected_version))
         if cur.rowcount == 0:
-            get(conn, b.id)  # raises NotFound if missing
-            raise AlreadyFinalized(b.id)
+            current = get(conn, b.id)  # raises NotFound if missing
+            if current.status != "entwurf":
+                raise AlreadyFinalized(b.id)
+            raise StaleVersion(b.id)
     return get(conn, b.id)
 
 

@@ -41,6 +41,7 @@ class Bericht:
     id: int | None = None
     nr: int | None = None
     status: str = "entwurf"  # "entwurf" | "abgeschlossen"
+    version: int = 0  # steigt bei jedem Speichern (Schutz gegen Überschreiben von zwei Geräten)
     # 1-3 Messgerät, Fahrzeug, Verwender
     messgeraeteart: str = ""
     hersteller: str = ""
@@ -84,3 +85,4 @@ class Bericht:
     eichtermin: str = ""
     kunde_email: str = ""
     pdf_path: str = ""
+    unsicher: list[str] = field(default_factory=list)  # von der Texterkennung unsicher gelesene Felder

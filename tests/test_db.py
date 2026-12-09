@@ -72,3 +72,16 @@ def test_known_devices_includes_seed_and_saved(conn, komplett):
     assert ("Semitron", "P6S2") in devs
     assert ("", "WSZ-07") in devs
     assert ("Kienzle", "Argo") in devs
+
+
+def test_version_increments_and_stale_write_rejected(conn, komplett):
+    from app.db import StaleVersion
+    a = save_draft(conn, komplett)
+    assert a.version == 1
+    a.konstante = "1"
+    b = save_draft(conn, a)
+    assert b.version == 2
+    a.konstante = "alt"  # a hat noch version 1
+    with pytest.raises(StaleVersion):
+        save_draft(conn, a, expected_version=1)
+    assert get(conn, a.id).konstante == "1"

@@ -137,3 +137,19 @@ def test_same_smtp_host_keeps_password(client):
     client.put("/api/einstellungen", json={"smtp_host": "mail.gmx.net", "eichamt_email": "a@b.de"})
     from app.config import load_settings
     assert load_settings(client.root).smtp_password == "geheim"
+
+
+def test_stale_put_is_409(client):
+    bid = _new(client)
+    v = client.get(f"/api/berichte/{bid}").json()["version"]
+    assert client.put(f"/api/berichte/{bid}", json={"konstante": "1", "version": v}).status_code == 200
+    r = client.put(f"/api/berichte/{bid}", json={"konstante": "2", "version": v})
+    assert r.status_code == 409 and "anderen Gerät" in r.json()["detail"]
+    assert client.get(f"/api/berichte/{bid}").json()["konstante"] == "1"
+
+
+def test_unsicher_persisted(client):
+    bid = _new(client)
+    client.put(f"/api/berichte/{bid}", json={"unsicher": ["baujahr"]})
+    assert client.get(f"/api/berichte/{bid}").json()["unsicher"] == ["baujahr"]
+    assert "baujahr" in client.get(f"/api/berichte/{bid}/pruefung").json()["warnings"]

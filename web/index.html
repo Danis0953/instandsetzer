@@ -11,7 +11,7 @@
 <body>
 <header class="top">
   <button id="btn-home" class="icon" aria-label="Start">⌂</button>
-  <h1>Instandsetzer <span id="kuerzel-anzeige"></span></h1>
+  <h1>Instandsetzer <span id="kuerzel-anzeige" role="button" title="Kürzel wechseln"></span></h1>
   <button id="btn-settings" class="icon" aria-label="Einstellungen">⚙</button>
 </header>
 <nav id="steps" class="steps hidden">
@@ -32,6 +32,7 @@
 
 <section id="s-start" class="screen">
   <button id="btn-neu" class="primary big">+ Neuer Bericht</button>
+  <button id="btn-kuerzel">Kürzel wechseln</button>
   <label>Bekanntes Fahrzeug (Kennzeichen)
     <div class="row"><input id="such-kz" autocapitalize="characters" placeholder="z. B. S TX 4711"><button id="btn-such">Suchen</button></div>
   </label>

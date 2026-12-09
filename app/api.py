@@ -24,7 +24,7 @@ from .validation import LABELS, validate
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 VEHICLE_FIELDS = ["kennzeichen", "fin", "verwender_name", "verwender_anschrift", "messgeraeteart",
                   "hersteller", "typ", "fabrik_nr", "baujahr", "zulassung"]
-_BERICHT_FIELDS = {f.name for f in fields(Bericht)} - {"id", "nr", "status", "pdf_path"}
+_BERICHT_FIELDS = {f.name for f in fields(Bericht)} - {"id", "nr", "status", "pdf_path", "version"}
 # tesseract_cmd nur direkt am PC (einstellungen.json / TESSERACT_CMD), nie übers Netz: sonst könnte ein
 # hochgeladenes "Foto" als Programm gestartet werden.
 _SETTINGS_FIELDS = {f.name for f in fields(Settings)} - {"tesseract_cmd"}
@@ -54,7 +54,7 @@ def apply_changes(b: Bericht, changes: dict) -> Bericht:
             v = date.fromisoformat(v) if v else date.today()
         elif k in ("sig7_png", "sig11_png"):
             v = _sig_to_bytes(v)
-        elif k == "grund":
+        elif k in ("grund", "unsicher"):
             v = [str(x) for x in (v or [])]
         elif k in ("verspaetete_eichung", "kennzeichen_angebracht", "sicherungszeichen_ersetzt"):
             v = bool(v)
@@ -194,10 +194,15 @@ def create_app(root: Path) -> FastAPI:
             b = _get(bid)
             if b.status != "entwurf":
                 raise HTTPException(409, "Bericht ist abgeschlossen und kann nicht mehr geändert werden")
+            expected = changes.get("version")
             try:
-                return to_json(db.save_draft(conn, apply_changes(b, changes)))
+                return to_json(db.save_draft(conn, apply_changes(b, changes),
+                                             expected_version=int(expected) if expected is not None else None))
             except db.AlreadyFinalized:
                 raise HTTPException(409, "Bericht ist abgeschlossen und kann nicht mehr geändert werden")
+            except db.StaleVersion:
+                raise HTTPException(409, "Der Bericht wurde inzwischen auf einem anderen Gerät geändert. "
+                                         "Er wird neu geladen, bitte Eingaben prüfen.")
 
     @app.get("/api/berichte/{bid}/pruefung")
     def pruefung(bid: int):

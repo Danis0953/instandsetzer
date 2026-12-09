@@ -6,7 +6,7 @@ const GRUENDE = ["Taxametertausch", "Tarifprogrammierung", "Gerätekonstante ein
   "Impulsgeber getauscht", "Zeit/Datum korrigiert", "Sonstige Wartungsarbeiten"];
 const STEPS = ["fahrzeug", "geraet", "arbeit", "pruefen", "unterschrift"];
 const FIELD_STEP = { kennzeichen: "fahrzeug", fin: "fahrzeug", verwender_name: "fahrzeug", verwender_anschrift: "fahrzeug",
-  messgeraeteart: "geraet", hersteller: "geraet", typ: "geraet", fabrik_nr: "geraet", baujahr: "geraet", zulassung: "geraet",
+  fin_format: "fahrzeug", messgeraeteart: "geraet", hersteller: "geraet", typ: "geraet", fabrik_nr: "geraet", baujahr: "geraet", zulassung: "geraet",
   name7: "unterschrift", sig7_png: "unterschrift", name11: "unterschrift", sig11_png: "unterschrift" };
 
 let bericht = null;          // aktueller Bericht (vom Server)
@@ -57,6 +57,7 @@ function formWerte() {
     d[t.dataset.name] = v === "true" ? true : v === "false" ? false : v;
   });
   d.grund = $$("#gruende input:checked").map(i => i.value);
+  d.unsicher = [...new Set([...$$("[name].unsicher").map(el => el.name), ...$$(".toggle.fehlt").map(t => t.dataset.name)])];
   return d;
 }
 function setToggle(name, value) {
@@ -89,8 +90,19 @@ document.addEventListener("input", e => {
 async function speichern() {
   if (!bericht || bericht.status !== "entwurf") return;
   const d = formWerte();
-  for (const k of ["sig7", "sig11"]) { const u = pads[k]?.toDataURL(); if (u) d[k + "_png"] = u; }
-  bericht = await api("PUT", `/api/berichte/${bericht.id}`, d);
+  for (const k of ["sig7", "sig11"]) { if (pads[k].isDirty()) d[k + "_png"] = pads[k].toDataURL(); }
+  d.version = bericht.version;
+  try {
+    bericht = await api("PUT", `/api/berichte/${bericht.id}`, d);
+  } catch (e) {
+    if (e.status === 409 && bericht.status === "entwurf") {
+      bericht = await api("GET", `/api/berichte/${bericht.id}`);
+      if (bericht.status === "abgeschlossen") { zeigeFertig(); throw e; }
+      ladeInsFormular();
+    }
+    throw e;
+  }
+  for (const k of ["sig7", "sig11"]) pads[k].markSaved();
 }
 async function geheZu(step) {
   try { await speichern(); } catch (e) { toast(e.message, true); }
@@ -135,7 +147,7 @@ async function zeigeStart() {
 }
 async function neuerBericht(vorlage) {
   bericht = await api("POST", "/api/berichte", {
-    kuerzel: kuerzel(), datum: heute(), jahr_eichkennzeichen: jahr2(), jahr_kennzeichnung: jahr2(), ...(vorlage || {}) });
+    kuerzel: kuerzel(), datum: heute(), jahr_kennzeichnung: jahr2(), ...(vorlage || {}) });
   ladeInsFormular();
   zeige("fahrzeug");
 }
@@ -149,8 +161,9 @@ function ladeInsFormular() {
   $$("[name]").forEach(el => { if (el.type === "checkbox") el.checked = false; else if (el.type !== "file") el.value = ""; el.classList.remove("unsicher"); el.closest("label")?.classList.remove("unsicher"); });
   $$(".toggle").forEach(t => setToggle(t.dataset.name, null));
   $$("[data-thumb]").forEach(i => i.classList.add("hidden"));
-  pads.sig7.clear(); pads.sig11.clear();
+  pads.sig7.load(bericht.sig7_png); pads.sig11.load(bericht.sig11_png);
   fuelle(bericht);
+  markiereUnsicher(bericht.unsicher || []);
 }
 
 // ---------- Fotos und Texterkennung ----------
@@ -237,7 +250,8 @@ async function ladePruefung() {
     box.appendChild(d);
   };
   p.errors.filter(f => !["sig11_png", "sig7_png", "name11", "name7"].includes(f)).forEach(f => eintrag(f, "err", "Fehlt"));
-  p.warnings.forEach(f => eintrag(f, "warn", "Leer (freiwillig)"));
+  p.warnings.forEach(f => eintrag(f, "warn",
+    f === "fin_format" ? "Bitte prüfen" : (bericht.unsicher || []).includes(f) ? "Unsicher erkannt, bitte prüfen" : "Leer (freiwillig)"));
   const url = `/api/berichte/${bericht.id}/vorschau.pdf?t=${Date.now()}`;
   $("#vorschau").src = url; $("#vorschau-link").href = url;
 }
@@ -304,6 +318,8 @@ function init() {
   $("#btn-home").onclick = async () => { try { await speichern(); } catch (e) {} zeigeStart(); };
   $("#btn-settings").onclick = async () => { try { await speichern(); } catch (e) {} zeigeEinstellungen(); };
   $("#btn-neu").onclick = () => neuerBericht();
+  $("#kuerzel-anzeige").onclick = async () => { try { await speichern(); } catch (e) {} zeigeKuerzel(); };
+  $("#btn-kuerzel").onclick = () => zeigeKuerzel();
   $("#btn-such").onclick = async () => {
     const kz = $("#such-kz").value.trim(); if (!kz) return;
     try { const alt = await api("GET", `/api/fahrzeug/${encodeURIComponent(kz)}`); await neuerBericht(alt); toast("Daten vom letzten Besuch übernommen – bitte prüfen"); }

@@ -59,3 +59,20 @@ def test_empty_konstante_is_warning_only(komplett):
     komplett.konstante = ""
     errors, warnings = validate(komplett)
     assert errors == [] and "konstante" in warnings
+
+
+def test_unsicher_fields_are_warnings(komplett):
+    komplett.unsicher = ["baujahr", "fabrik_nr"]
+    errors, warnings = validate(komplett)
+    assert errors == [] and "fabrik_nr" in warnings and "baujahr" in warnings
+
+
+def test_fin_wrong_format_is_warning(komplett):
+    komplett.fin = "SB1ZB3AEX0E19480"  # 16 Zeichen
+    assert "fin_format" in validate(komplett)[1]
+    komplett.fin = "SB1ZB3AEXOE194802"  # O ist in einer FIN nicht erlaubt
+    assert "fin_format" in validate(komplett)[1]
+
+
+def test_valid_fin_no_format_warning(komplett):
+    assert "fin_format" not in validate(komplett)[1]
