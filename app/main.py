@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import os
 import socket
+import sys
+from pathlib import Path
 
 import uvicorn
 
 from .api import create_app
-from .config import root
+from .config import ensure_layout, root
 
 
 def lan_ip() -> str:
@@ -19,10 +21,24 @@ def lan_ip() -> str:
         return "127.0.0.1"
 
 
+def write_address_file(r: Path, ip: str, port: int) -> Path:
+    """Legt die Adresse für Handy/Tablet in Daten\\ADRESSE.txt ab."""
+    ensure_layout(r)
+    p = r / "Daten" / "ADRESSE.txt"
+    p.write_text(f"Instandsetzer im WLAN öffnen:\nhttp://{ip}:{port}\n", encoding="utf-8")
+    return p
+
+
 def main() -> None:
+    r = root()
     port = int(os.environ.get("INSTANDSETZER_PORT", "8080"))
-    print(f"Instandsetzer läuft: http://{lan_ip()}:{port}  (Daten in {root()})")
-    uvicorn.run(create_app(root()), host="0.0.0.0", port=port, log_level="warning")
+    ip = lan_ip()
+    write_address_file(r, ip, port)
+    if getattr(sys, "frozen", False):  # als Windows-Programm ohne Konsole: Ausgaben in eine Logdatei
+        log = open(r / "Daten" / "server.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = log
+    print(f"Instandsetzer läuft: http://{ip}:{port}  (Daten in {r})")
+    uvicorn.run(create_app(r), host="0.0.0.0", port=port, log_level="warning", log_config=None)
 
 
 if __name__ == "__main__":
