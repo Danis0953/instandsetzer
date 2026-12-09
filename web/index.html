@@ -1,1 +1,179 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Instandsetzer</title></head><body></body></html>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>Instandsetzer</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header class="top">
+  <button id="btn-home" class="icon" aria-label="Start">⌂</button>
+  <h1>Instandsetzer <span id="kuerzel-anzeige"></span></h1>
+  <button id="btn-settings" class="icon" aria-label="Einstellungen">⚙</button>
+</header>
+<nav id="steps" class="steps hidden">
+  <button data-step="fahrzeug">1 Fahrzeug</button>
+  <button data-step="geraet">2 Gerät</button>
+  <button data-step="arbeit">3 Arbeit</button>
+  <button data-step="pruefen">4 Prüfen</button>
+  <button data-step="unterschrift">5 Unterschrift</button>
+</nav>
+<main>
+
+<section id="s-kuerzel" class="screen">
+  <h2>Wer bist du?</h2>
+  <div id="kuerzel-liste" class="grid"></div>
+  <label>Kürzel eingeben<input id="kuerzel-frei" maxlength="5" autocapitalize="characters"></label>
+  <button id="kuerzel-ok" class="primary">Weiter</button>
+</section>
+
+<section id="s-start" class="screen">
+  <button id="btn-neu" class="primary big">+ Neuer Bericht</button>
+  <label>Bekanntes Fahrzeug (Kennzeichen)
+    <div class="row"><input id="such-kz" autocapitalize="characters" placeholder="z. B. S TX 4711"><button id="btn-such">Suchen</button></div>
+  </label>
+  <p id="such-info" class="hint"></p>
+  <h3>Letzte Berichte</h3>
+  <ul id="liste" class="liste"></ul>
+</section>
+
+<section id="s-fahrzeug" class="screen" data-step="fahrzeug">
+  <h2>Fahrzeug und Verwender</h2>
+  <label class="photo-btn primary">📷 Fahrzeugschein fotografieren
+    <input type="file" accept="image/*" capture="environment" data-ocr="fahrzeugschein" hidden></label>
+  <img class="thumb hidden" data-thumb="fahrzeugschein" alt="">
+  <label>Kfz-Kennzeichen<input name="kennzeichen" autocapitalize="characters"></label>
+  <label>FIN<input name="fin" autocapitalize="characters" maxlength="17"></label>
+  <label>Verwender (Name)<input name="verwender_name"></label>
+  <label>Verwender (Anschrift)<textarea name="verwender_anschrift" rows="2"></textarea></label>
+  <div class="nav"><button data-go="geraet" class="primary">Weiter</button></div>
+</section>
+
+<section id="s-geraet" class="screen" data-step="geraet">
+  <h2>Messgerät</h2>
+  <label class="photo-btn primary">📷 Typenschild fotografieren
+    <input type="file" accept="image/*" capture="environment" data-ocr="typenschild" hidden></label>
+  <img class="thumb hidden" data-thumb="typenschild" alt="">
+  <div class="toggle" data-name="messgeraeteart">
+    <button type="button" data-value="Taxameter">Taxameter</button>
+    <button type="button" data-value="Wegstreckenzähler">Wegstreckenzähler</button>
+  </div>
+  <label>Hersteller<input name="hersteller" list="dl-hersteller"></label>
+  <label>Typ<input name="typ" list="dl-typ"></label>
+  <label>Fabrik-Nr.<input name="fabrik_nr"></label>
+  <label>Baujahr<input name="baujahr" inputmode="numeric" maxlength="4"></label>
+  <label>Zulassung / Baumusterprüfbescheinigung<input name="zulassung" autocapitalize="characters"></label>
+  <datalist id="dl-hersteller"></datalist><datalist id="dl-typ"></datalist>
+  <div class="nav"><button data-go="fahrzeug">Zurück</button><button data-go="arbeit" class="primary">Weiter</button></div>
+</section>
+
+<section id="s-arbeit" class="screen" data-step="arbeit">
+  <h2>Arbeit</h2>
+  <div class="two">
+    <label>Datum<input name="datum" type="date"></label>
+    <label>Namenskürzel<input name="kuerzel" autocapitalize="characters"></label>
+  </div>
+  <fieldset><legend>5. Grund der Instandsetzung</legend><div id="gruende" class="checks"></div>
+    <label>Sonstige Wartungsarbeiten<input name="grund_sonstiges"></label></fieldset>
+  <fieldset><legend>6.</legend><div class="two">
+    <label>Konstante<input name="konstante" inputmode="numeric"></label>
+    <label>Programm<input name="programm"></label>
+    <label>A-EPS<input name="a_eps" inputmode="decimal"></label>
+    <label>F-EPS<input name="f_eps" inputmode="decimal"></label></div></fieldset>
+  <fieldset><legend>7. Verspätete Eichung (§ 38 MessEG)</legend>
+    <label class="check"><input type="checkbox" name="verspaetete_eichung"> Messgerät ist außerhalb der ursprünglichen Eichfrist</label></fieldset>
+  <fieldset><legend>8. Eingriff messtechnisch relevant</legend>
+    <div class="toggle" data-name="eingriff_relevant"><button type="button" data-value="true">Ja</button><button type="button" data-value="false">Nein</button></div></fieldset>
+  <fieldset><legend>9. Prüfungen</legend>
+    <p>Messtechnische Prüfung durchgeführt</p>
+    <div class="toggle" data-name="messtech_pruefung"><button type="button" data-value="true">Ja</button><button type="button" data-value="false">Nein</button></div>
+    <p>Funktionsprüfung durchgeführt</p>
+    <div class="toggle" data-name="funktionspruefung"><button type="button" data-value="true">Ja</button><button type="button" data-value="false">Nein</button></div></fieldset>
+  <fieldset><legend>10. Kennzeichnung</legend>
+    <label class="check"><input type="checkbox" name="kennzeichen_angebracht"> Instandsetzerkennzeichen wurde angebracht</label>
+    <label>Aufbringungsort<input name="aufbringungsort"></label>
+    <div class="two">
+      <label>Jahresangabe im Eichkennzeichen<input name="jahr_eichkennzeichen" inputmode="numeric" maxlength="2"></label>
+      <label>Jahr der Kennzeichnung (DE-M..)<input name="jahr_kennzeichnung" inputmode="numeric" maxlength="2"></label>
+    </div>
+    <p class="hint">Kennnummer KBS: <b id="kbs"></b></p>
+    <label class="check"><input type="checkbox" name="sicherungszeichen_ersetzt"> Sicherungszeichen durch Sicherungszeichen des Instandsetzers ersetzt</label>
+    <label>ersetzt an<input name="sicherungszeichen_ort"></label></fieldset>
+  <label>Vereinbarter Eichtermin<input name="eichtermin"></label>
+  <div class="nav"><button data-go="geraet">Zurück</button><button data-go="pruefen" class="primary">Weiter</button></div>
+</section>
+
+<section id="s-pruefen" class="screen" data-step="pruefen">
+  <h2>Prüfen</h2>
+  <div id="fehler"></div>
+  <iframe id="vorschau" title="Vorschau"></iframe>
+  <a id="vorschau-link" target="_blank">Vorschau in neuem Tab öffnen</a>
+  <div class="nav"><button data-go="arbeit">Zurück</button><button data-go="unterschrift" class="primary">Weiter zur Unterschrift</button></div>
+</section>
+
+<section id="s-unterschrift" class="screen" data-step="unterschrift">
+  <h2>Unterschrift Kunde</h2>
+  <div id="block7" class="hidden">
+    <p><b>Punkt 7:</b> Bestätigung der verspäteten Eichung</p>
+    <canvas id="sig7" class="sig"></canvas>
+    <div class="row"><button data-clear="sig7">Löschen</button></div>
+    <label>Name in Druckbuchstaben<input name="name7" autocapitalize="characters"></label>
+  </div>
+  <p><b>Punkt 11:</b> Ich wurde über die rechtlichen Bestimmungen zur Stellung eines Eichantrages belehrt.</p>
+  <canvas id="sig11" class="sig"></canvas>
+  <div class="row"><button data-clear="sig11">Löschen</button></div>
+  <label>Name in Druckbuchstaben<input name="name11" autocapitalize="characters"></label>
+  <label>E-Mail des Kunden für seine Kopie (freiwillig)<input name="kunde_email" type="email"></label>
+  <div class="nav"><button data-go="pruefen">Zurück</button><button id="btn-abschliessen" class="primary">Abschließen</button></div>
+</section>
+
+<section id="s-fertig" class="screen">
+  <h2>Bericht <span id="fertig-nr"></span> abgeschlossen</h2>
+  <p id="fertig-datei" class="hint"></p>
+  <button id="btn-drucken" class="primary big">🖨 Drucken (2×)</button>
+  <button id="btn-eichamt" class="primary big">✉ An Eichamt senden</button>
+  <button id="btn-kunde" class="big">✉ Kopie an Kunden</button>
+  <a id="fertig-pdf" target="_blank">PDF ansehen</a>
+  <button id="btn-fertig-start">Zur Startseite</button>
+</section>
+
+<section id="s-einstellungen" class="screen">
+  <h2>Einstellungen</h2>
+  <fieldset><legend>Mitarbeiter (Kürzel)</legend>
+    <textarea id="set-mitarbeiter" rows="3" placeholder="DA Danis&#10;MK Max"></textarea></fieldset>
+  <fieldset><legend>Betrieb</legend>
+    <label>Absender (3 Zeilen)<textarea id="set-absender" rows="3"></textarea></label>
+    <label>Zuständige Behörde (3 Zeilen)<textarea id="set-behoerde" rows="3"></textarea></label>
+    <div class="two"><label>Kennung<input data-set="kennung"></label><label>Nummer<input data-set="nummer"></label></div>
+    <label>Kennnummer KBS (Punkt 10)<input data-set="kbs"></label></fieldset>
+  <fieldset><legend>E-Mail</legend>
+    <label>E-Mail des Eichamts<input data-set="eichamt_email" type="email"></label>
+    <label>Absender-E-Mail<input data-set="absender_email" type="email"></label>
+    <label>SMTP-Server<input data-set="smtp_host" placeholder="z. B. mail.gmx.net"></label>
+    <div class="two"><label>Port<input data-set="smtp_port" inputmode="numeric"></label>
+      <label class="check"><input type="checkbox" data-set="smtp_starttls"> STARTTLS</label></div>
+    <label>Benutzer<input data-set="smtp_user"></label>
+    <label>Passwort / App-Passwort<input data-set="smtp_password" type="password" placeholder="leer lassen = unverändert"></label>
+    <button id="btn-mailtest">Test-Mail an mich senden</button></fieldset>
+  <fieldset><legend>Texterkennung</legend>
+    <label>Pfad zu tesseract.exe (leer = Standard)<input data-set="tesseract_cmd"></label></fieldset>
+  <div class="nav"><button id="btn-set-zurueck">Zurück</button><button id="btn-set-speichern" class="primary">Speichern</button></div>
+</section>
+
+</main>
+
+<div id="crop" class="overlay hidden">
+  <p>Mit dem Finger einen Rahmen um das Schild ziehen.</p>
+  <canvas id="crop-canvas"></canvas>
+  <div class="row"><button id="crop-ganz">Ganzes Foto</button><button id="crop-ok" class="primary">Ausschnitt verwenden</button></div>
+</div>
+<div id="busy" class="overlay hidden"><div class="spinner"></div><p id="busy-text">Wird gelesen …</p></div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="signature.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
