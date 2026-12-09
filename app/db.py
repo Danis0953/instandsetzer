@@ -116,6 +116,15 @@ def finalize(conn: sqlite3.Connection, id: int, pdf_path: str) -> Bericht:
     return get(conn, id)
 
 
+def mark_sent(conn: sqlite3.Connection, id: int, an: str, zeitpunkt: str) -> Bericht:
+    """Vermerkt den E-Mail-Versand an einem abgeschlossenen Bericht (sonst unveränderlich)."""
+    with conn:
+        b = get(conn, id)
+        setattr(b, "gesendet_kunde" if an == "kunde" else "gesendet_eichamt", zeitpunkt)
+        conn.execute("UPDATE bericht SET daten=? WHERE id=?", (_encode(b), id))
+    return get(conn, id)
+
+
 def next_nr(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COALESCE(MAX(nr), 0) + 1 FROM bericht").fetchone()[0]
 

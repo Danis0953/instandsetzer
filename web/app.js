@@ -15,8 +15,8 @@ let pads = {};
 let aktuellerScreen = null;
 
 // ---------- Hilfen ----------
-async function api(method, url, body, isForm) {
-  const opt = { method, headers: {} };
+async function api(method, url, body, isForm, signal) {
+  const opt = { method, headers: {}, signal };
   if (body !== undefined) {
     if (isForm) opt.body = body; else { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
   }
@@ -30,7 +30,12 @@ function toast(text, fehler) {
   const t = $("#toast"); t.textContent = text; t.classList.toggle("fehler", !!fehler); t.classList.remove("hidden");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), fehler ? 6000 : 3000);
 }
-function busy(on, text) { $("#busy-text").textContent = text || "Bitte warten …"; $("#busy").classList.toggle("hidden", !on); }
+function busy(on, text, abbrechen) {
+  $("#busy-text").textContent = text || "Bitte warten …";
+  $("#busy").classList.toggle("hidden", !on);
+  $("#busy-abbrechen").classList.toggle("hidden", !abbrechen);
+  $("#busy-abbrechen").onclick = abbrechen || null;
+}
 function jahr2() { return String(new Date().getFullYear()).slice(2); }
 function heute() { const d = new Date(); return d.toISOString().slice(0, 10); }
 
@@ -140,7 +145,8 @@ async function zeigeStart() {
     li.innerHTML = `<span><b></b><br><small></small></span><span></span>`;
     li.querySelector("b").textContent = b.kennzeichen || "(ohne Kennzeichen)";
     li.querySelector("small").textContent = `${datum} · ${b.kuerzel || ""}`;
-    li.lastChild.textContent = b.status === "abgeschlossen" ? "Nr. " + b.nr : "Entwurf";
+    li.lastChild.textContent = b.status !== "abgeschlossen" ? "Entwurf"
+      : "Nr. " + b.nr + (b.gesendet_eichamt ? " ✓ Eichamt" : " ⚠ nicht gesendet");
     li.onclick = () => oeffne(b.id);
     ul.appendChild(li);
   });
@@ -211,9 +217,10 @@ async function fotoGewaehlt(input) {
   const fd = new FormData();
   fd.append("foto", blob, art + ".jpg");
   if (bericht) fd.append("bericht_id", bericht.id);
-  busy(true, "Foto wird gelesen … (ca. 10–20 Sekunden)");
+  const ctrl = new AbortController();
+  busy(true, "Foto wird gelesen … (ca. 10–20 Sekunden)", () => ctrl.abort());
   try {
-    const r = await api("POST", `/api/ocr/${art}`, fd, true);
+    const r = await api("POST", `/api/ocr/${art}`, fd, true, ctrl.signal);
     const unsicher = r.unsicher || []; delete r.unsicher;
     const gefunden = Object.fromEntries(Object.entries(r).filter(([, v]) => v));
     fuelle(gefunden);
@@ -222,7 +229,7 @@ async function fotoGewaehlt(input) {
     toast(n ? `${n} Felder erkannt${unsicher.length ? ", gelb markierte bitte prüfen" : ""}` : "Nichts erkannt – bitte eintippen oder Ausschnitt wählen", !n);
     await speichern();
     if (art === "fahrzeugschein" && r.kennzeichen) vorschlagGeraet(r.kennzeichen);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { toast(e.name === "AbortError" ? "Abgebrochen – bitte Felder eintippen" : e.message, true); }
   finally { busy(false); }
 }
 async function vorschlagGeraet(kz) {
@@ -275,6 +282,9 @@ function zeigeFertig() {
   $("#fertig-datei").textContent = bericht.pdf_path;
   $("#fertig-pdf").href = `/api/berichte/${bericht.id}/vorschau.pdf`;
   $("#btn-kunde").classList.toggle("hidden", !bericht.kunde_email);
+  $("#fertig-gesendet").textContent = bericht.gesendet_eichamt
+    ? "✓ An das Eichamt gesendet: " + new Date(bericht.gesendet_eichamt).toLocaleString("de-DE")
+    : "⚠ Noch nicht an das Eichamt gesendet";
 }
 async function aktion(btn, fn, okText) {
   btn.disabled = true;
@@ -328,8 +338,13 @@ function init() {
   $("#kuerzel-ok").onclick = () => { const k = $("#kuerzel-frei").value.trim().toUpperCase(); if (k) { setKuerzel(k); zeigeStart(); } };
   $("#btn-abschliessen").onclick = abschliessen;
   $("#btn-drucken").onclick = e => aktion(e.target, () => api("POST", `/api/berichte/${bericht.id}/drucken`), "Wird gedruckt");
-  $("#btn-eichamt").onclick = e => aktion(e.target, () => api("POST", `/api/berichte/${bericht.id}/senden`, { an: "eichamt" }), "An das Eichamt gesendet");
-  $("#btn-kunde").onclick = e => aktion(e.target, () => api("POST", `/api/berichte/${bericht.id}/senden`, { an: "kunde" }), "Kopie an den Kunden gesendet");
+  const senden = an => async () => {
+    await api("POST", `/api/berichte/${bericht.id}/senden`, { an });
+    bericht = await api("GET", `/api/berichte/${bericht.id}`);
+    zeigeFertig();
+  };
+  $("#btn-eichamt").onclick = e => aktion(e.target, senden("eichamt"), "An das Eichamt gesendet");
+  $("#btn-kunde").onclick = e => aktion(e.target, senden("kunde"), "Kopie an den Kunden gesendet");
   $("#btn-fertig-start").onclick = zeigeStart;
   $("#btn-set-zurueck").onclick = zeigeStart;
   $("#btn-set-speichern").onclick = e => aktion(e.target, speichereEinstellungen, "Gespeichert");

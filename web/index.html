@@ -134,6 +134,7 @@
 <section id="s-fertig" class="screen">
   <h2>Bericht <span id="fertig-nr"></span> abgeschlossen</h2>
   <p id="fertig-datei" class="hint"></p>
+  <p id="fertig-gesendet"></p>
   <button id="btn-drucken" class="primary big">🖨 Drucken (2×)</button>
   <button id="btn-eichamt" class="primary big">✉ An Eichamt senden</button>
   <button id="btn-kunde" class="big">✉ Kopie an Kunden</button>
@@ -169,7 +170,8 @@
   <canvas id="crop-canvas"></canvas>
   <div class="row"><button id="crop-ganz">Ganzes Foto</button><button id="crop-ok" class="primary">Ausschnitt verwenden</button></div>
 </div>
-<div id="busy" class="overlay hidden"><div class="spinner"></div><p id="busy-text">Wird gelesen …</p></div>
+<div id="busy" class="overlay hidden"><div class="spinner"></div><p id="busy-text">Wird gelesen …</p>
+  <button id="busy-abbrechen" class="hidden">Abbrechen – selbst eintippen</button></div>
 <div id="toast" class="toast hidden"></div>
 
 <script src="signature.js"></script>

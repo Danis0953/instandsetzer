@@ -4,7 +4,7 @@ from __future__ import annotations
 import base64
 import threading
 from dataclasses import asdict, fields
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -24,7 +24,8 @@ from .validation import LABELS, validate
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 VEHICLE_FIELDS = ["kennzeichen", "fin", "verwender_name", "verwender_anschrift", "messgeraeteart",
                   "hersteller", "typ", "fabrik_nr", "baujahr", "zulassung"]
-_BERICHT_FIELDS = {f.name for f in fields(Bericht)} - {"id", "nr", "status", "pdf_path", "version"}
+_BERICHT_FIELDS = {f.name for f in fields(Bericht)} - {"id", "nr", "status", "pdf_path", "version",
+                                                      "gesendet_eichamt", "gesendet_kunde"}
 # tesseract_cmd nur direkt am PC (einstellungen.json / TESSERACT_CMD), nie übers Netz: sonst könnte ein
 # hochgeladenes "Foto" als Programm gestartet werden.
 _SETTINGS_FIELDS = {f.name for f in fields(Settings)} - {"tesseract_cmd"}
@@ -181,7 +182,8 @@ def create_app(root: Path) -> FastAPI:
     def liste():
         with lock:
             return [{"id": b.id, "nr": b.nr, "status": b.status, "kennzeichen": b.kennzeichen,
-                     "datum": b.datum.isoformat(), "kuerzel": b.kuerzel} for b in db.list_berichte(conn)]
+                     "datum": b.datum.isoformat(), "kuerzel": b.kuerzel, "gesendet_eichamt": b.gesendet_eichamt}
+                    for b in db.list_berichte(conn)]
 
     @app.get("/api/berichte/{bid}")
     def lesen(bid: int):
@@ -253,6 +255,8 @@ def create_app(root: Path) -> FastAPI:
             mailer.send_report(s, to, Path(b.pdf_path), betreff)
         except (mailer.MailConfigError, mailer.MailSendError) as e:
             raise HTTPException(400, str(e))
+        with lock:
+            db.mark_sent(conn, bid, body.an, datetime.now().isoformat(timespec="minutes"))
         return {"ok": True, "an": to}
 
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

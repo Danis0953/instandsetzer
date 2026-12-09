@@ -74,3 +74,20 @@ def test_merge_passes_votes_and_flags_disagreement():
     assert g.baujahr == "2026" and "baujahr" in g.unsicher
     assert g.zulassung == "T11204"
     assert g.hersteller == "Semitron" and "hersteller" not in g.unsicher
+
+
+def test_ocr_pass_timeout_is_skipped(monkeypatch):
+    from app.ocr import engine
+    from tests.fixtures.make_fixtures import typenschild_image
+    calls = {"n": 0}
+
+    def fake(img, lang=None, config=None, timeout=0):
+        assert timeout > 0
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("Tesseract process timeout")
+        return "SEMITRON SN: 2649309"
+    monkeypatch.setattr(engine.pytesseract, "image_to_string", fake)
+    monkeypatch.setattr(engine, "best_rotation", lambda img, sparse=False: img)
+    texts = engine.ocr_passes(typenschild_image())
+    assert len(texts) == 4 and all("2649309" in t for t in texts)

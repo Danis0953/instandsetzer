@@ -85,4 +85,6 @@ class Bericht:
     eichtermin: str = ""
     kunde_email: str = ""
     pdf_path: str = ""
-    unsicher: list[str] = field(default_factory=list)  # von der Texterkennung unsicher gelesene Felder
+    unsicher: list[str] = field(default_factory=list)
+    gesendet_eichamt: str = ""  # Zeitpunkt des Versands (ISO), leer = noch nicht gesendet
+    gesendet_kunde: str = ""  # von der Texterkennung unsicher gelesene Felder

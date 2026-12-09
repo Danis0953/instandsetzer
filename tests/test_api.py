@@ -153,3 +153,28 @@ def test_unsicher_persisted(client):
     client.put(f"/api/berichte/{bid}", json={"unsicher": ["baujahr"]})
     assert client.get(f"/api/berichte/{bid}").json()["unsicher"] == ["baujahr"]
     assert "baujahr" in client.get(f"/api/berichte/{bid}/pruefung").json()["warnings"]
+
+
+def _fertig(client):
+    bid = _new(client)
+    client.put(f"/api/berichte/{bid}", json={"kennzeichen": "S X 1", "fin": "F", "messgeraeteart": "Taxameter",
+                                             "hersteller": "H", "typ": "T", "fabrik_nr": "1", "verwender_name": "V",
+                                             "verwender_anschrift": "A\nB", "kunde_email": "k@b.de", **ARBEIT})
+    client.post(f"/api/berichte/{bid}/abschliessen")
+    return bid
+
+
+def test_send_success_is_recorded(client, monkeypatch):
+    monkeypatch.setattr(api.mailer, "send_report", lambda *a, **k: None)
+    bid = _fertig(client)
+    assert client.get(f"/api/berichte/{bid}").json()["gesendet_eichamt"] == ""
+    assert client.post(f"/api/berichte/{bid}/senden", json={"an": "eichamt"}).status_code == 200
+    b = client.get(f"/api/berichte/{bid}").json()
+    assert b["gesendet_eichamt"] != "" and b["gesendet_kunde"] == ""
+    assert client.get("/api/berichte").json()[0]["gesendet_eichamt"] != ""
+
+
+def test_failed_send_not_recorded(client):
+    bid = _fertig(client)
+    client.post(f"/api/berichte/{bid}/senden", json={"an": "eichamt"})
+    assert client.get(f"/api/berichte/{bid}").json()["gesendet_eichamt"] == ""

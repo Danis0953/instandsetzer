@@ -10,6 +10,7 @@ import pytesseract
 
 _ROTATIONS = [None, cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180, cv2.ROTATE_90_COUNTERCLOCKWISE]
 _DEFAULT_WIN = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+TIMEOUT = 20  # Sekunden je Tesseract-Aufruf; danach gilt der Durchgang als gescheitert
 
 
 def configure(tesseract_cmd: str = "") -> None:
@@ -43,7 +44,11 @@ def binarize(img: np.ndarray) -> np.ndarray:
 
 def _score(img: np.ndarray, psm: int = 6) -> float:
     """Summe der Konfidenzen erkannter Wörter mit mindestens 3 Zeichen."""
-    data = pytesseract.image_to_data(img, lang="deu", config=f"--psm {psm}", output_type=pytesseract.Output.DICT)
+    try:
+        data = pytesseract.image_to_data(img, lang="deu", config=f"--psm {psm}",
+                                         output_type=pytesseract.Output.DICT, timeout=TIMEOUT)
+    except RuntimeError:  # Zeitüberschreitung
+        return 0.0
     total = 0.0
     for word, conf in zip(data["text"], data["conf"]):
         w = word.strip()
@@ -80,7 +85,8 @@ def prepare_document(img_bytes: bytes) -> np.ndarray:
 
 def words_with_boxes(work: np.ndarray) -> tuple[str, list[tuple[str, tuple[int, int, int, int]]]]:
     """Text (Zeilen) und Wörter mit Rahmen (x, y, w, h)."""
-    d = pytesseract.image_to_data(work, lang="deu", config="--psm 6", output_type=pytesseract.Output.DICT)
+    d = pytesseract.image_to_data(work, lang="deu", config="--psm 6", output_type=pytesseract.Output.DICT,
+                                  timeout=TIMEOUT * 2)
     words, lines, key, cur = [], [], None, []
     for i, t in enumerate(d["text"]):
         k = (d["block_num"][i], d["par_num"][i], d["line_num"][i])
@@ -102,7 +108,10 @@ def ocr_box(work: np.ndarray, box: tuple[int, int, int, int], whitelist: str) ->
     pad = max(6, h // 2)
     crop = work[max(0, y - pad): y + h + pad, max(0, x - pad): x + w + pad]
     cfg = f"--psm 7 -c tessedit_char_whitelist={whitelist}"
-    return pytesseract.image_to_string(crop, lang="eng", config=cfg).strip().replace(" ", "")
+    try:
+        return pytesseract.image_to_string(crop, lang="eng", config=cfg, timeout=TIMEOUT).strip().replace(" ", "")
+    except RuntimeError:
+        return ""
 
 
 def ocr_text(img_bytes: bytes, mode: str = "dokument") -> str:
@@ -123,7 +132,13 @@ def ocr_passes(img_bytes: bytes) -> list[str]:
         _scale(img, 1600),
         _clahe_gray(_scale(img, 2000)),
     ]
-    return [pytesseract.image_to_string(v, lang="deu", config="--psm 11") for v in variants]
+    texts = []
+    for v in variants:
+        try:
+            texts.append(pytesseract.image_to_string(v, lang="deu", config="--psm 11", timeout=TIMEOUT))
+        except RuntimeError:  # Zeitüberschreitung: diesen Durchgang auslassen
+            continue
+    return texts
 
 
 def decode_datamatrix(img_bytes: bytes) -> list[str]:
